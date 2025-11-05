@@ -1,246 +1,114 @@
-import streamlit as st
 
-st.title("Acta Digital")
-st.write("Bienvenido a tu primera aplicación creada con Streamlit en GitHub.")
 
 import streamlit as st
 import hashlib, time, json
-
-import streamlit as st
-import hashlib, time, json
-
- import streamlit as st
-import hashlib
-
-def get_hash(text):
-    return hashlib.sha256(text.encode()).hexdigest()
-
-st.title("🔐 Calculadora de Hash")
-st.write("Genera un hash único para tu texto. Si no tienes un hash original, este será tu referencia.")
-
-texto = st.text_area("Escribe algo para generar su hash:")
-
-if texto:
-    hash_generado = get_hash(texto)
-    st.success("Hash generado (guárdalo si lo necesitas para futuras verificaciones):")
-    st.code(hash_generado, language="text")
-    
-    # Botón para descargar el hash
-    st.download_button(
-        label="⬇️ Descargar hash",
-        data=hash_generado.encode("utf-8"),
-        file_name="hash_sha256.txt",
-        mime="text/plain"
-    )
-else:
-    st.info("Escribe algo arriba para generar su hash.")
-
-
-st.set_page_config(page_title="Acta Digital", page_icon="🧾", layout="centered")
-
-# --- Estado de la app ---
-if "registros" not in st.session_state:
-    st.session_state.registros = []  # lista de dicts: {contenido, hash, timestamp, autor}
-
-st.title("🧾 Acta Digital")
 
 import streamlit as st
 import hashlib
 import time
+import json
+import os
 
-# --- tu función base ---
+# --- Función base para calcular hash ---
 def get_hash(text):
     return hashlib.sha256(text.encode()).hexdigest()
 
-# --- utilidades extra ---
-ALGOS = {
-    "SHA-256 (recomendado)": "sha256",
-    "SHA-1 (débil, no usar en producción)": "sha1",
-    "MD5 (débil, no usar en producción)": "md5",
-}
+# --- Archivo local para simular la blockchain ---
+FILE_PATH = "blockchain.json"
 
-def hash_text(text: str, algo: str = "sha256") -> str:
-    h = getattr(hashlib, algo)()
-    h.update(text.encode("utf-8"))
-    return h.hexdigest()
+# --- Cargar registros previos ---
+def load_records():
+    if os.path.exists(FILE_PATH):
+        with open(FILE_PATH, "r") as f:
+            return [json.loads(line) for line in f if line.strip()]
+    return []
 
-def hash_file(file_bytes: bytes, algo: str = "sha256") -> str:
-    h = getattr(hashlib, algo)()
-    # actualizar por bloques por si el archivo es grande
-    block = 1024 * 1024
-    for i in range(0, len(file_bytes), block):
-        h.update(file_bytes[i:i+block])
-    return h.hexdigest()
+# --- Guardar un nuevo registro ---
+def save_record(record):
+    with open(FILE_PATH, "a") as f:
+        f.write(json.dumps(record) + "\n")
 
-st.set_page_config(page_title="Acta Digital • Hash", page_icon="🔐", layout="centered")
-st.title("🔐 Calculadora y verificador de Hash")
+# --- Configuración de la app ---
+st.set_page_config(page_title="Registro de Documentos Digitales", page_icon="📜", layout="centered")
 
-# ---------- Sección 1: Hash de texto ----------
-st.subheader("1) Escribe algo y muestra su hash")
-algo_label = st.selectbox("Algoritmo", list(ALGOS.keys()), index=0)
-algo = ALGOS[algo_label]
+st.title("📜 Registro de Documentos Digitales")
+st.caption("Simulación de una cadena de bloques local con Streamlit")
 
-texto = st.text_area("Texto a hashear", placeholder="Escribe aquí…", height=150)
+# --- Sección 1: Registrar un nuevo documento ---
+st.header("1️⃣ Registrar documento")
 
-if texto:
-    # tu función original (fija en SHA-256) para compatibilidad:
-    sha256_fijo = get_hash(texto)
-    # versión con algoritmo seleccionable:
-    h = hash_text(texto, algo)
+owner = st.text_input("Propietario del documento")
+content = st.text_area("Contenido del documento", height=150)
 
-    st.write("**Hash calculado:**")
-    st.code(h, language="text")
-
-    if algo != "sha256":
-        st.caption("Nota: arriba ves el hash con el algoritmo elegido. Abajo, tu función `get_hash` (SHA-256 fijo):")
-        st.code(f"SHA-256 (get_hash): {sha256_fijo}", language="text")
-
-    st.download_button(
-        "⬇️ Descargar hash (.txt)",
-        data=(h + "\n").encode("utf-8"),
-        file_name=f"hash_{algo}.txt",
-        mime="text/plain",
-    )
-else:
-    st.info("Escribe un texto para ver su hash.")
-
-st.divider()
-
-# ---------- Sección 2: Verificar texto vs hash esperado ----------
-st.subheader("2) Verificar que un texto corresponde a un hash")
-ver_texto = st.text_area("Texto a verificar", height=120, key="ver_texto")
-ver_hash = st.text_input("Hash esperado (hex)", placeholder="pega aquí el hash")
-ver_algo_label = st.selectbox("Algoritmo de verificación", list(ALGOS.keys()), index=0, key="ver_algo")
-ver_algo = ALGOS[ver_algo_label]
-
-if st.button("✅ Verificar"):
-    if not ver_texto or not ver_hash:
-        st.error("Ingresa el texto y el hash esperado.")
+if st.button("Registrar"):
+    if not owner.strip() or not content.strip():
+        st.error("Debes completar el propietario y el contenido antes de registrar.")
     else:
-        calculado = hash_text(ver_texto, ver_algo)
-        if calculado.lower().strip() == ver_hash.lower().strip():
-            st.success("Coincide: el texto corresponde al hash indicado.")
-        else:
-            st.error("No coincide.")
-        st.code(f"Calculado: {calculado}", language="text")
+        record = {
+            "owner": owner.strip(),
+            "hash": get_hash(content.strip()),
+            "time": time.time()
+        }
+        save_record(record)
+        st.success("Documento registrado con éxito ✅")
+        st.code(json.dumps(record, indent=2), language="json")
 
 st.divider()
 
-# ---------- Sección 3: Hash de archivo ----------
-st.subheader("3) Calcular hash de un archivo")
-archivo = st.file_uploader("Sube un archivo para calcular su hash", type=None)
-if archivo is not None:
-    file_bytes = archivo.read()
-    h_file = hash_file(file_bytes, algo)
-    st.write(f"**Archivo:** {archivo.name}  •  **Tamaño:** {len(file_bytes)} bytes")
-    st.write("**Hash del archivo:**")
-    st.code(h_file, language="text")
-    st.download_button(
-        "⬇️ Descargar hash del archivo (.txt)",
-        data=(h_file + "\n").encode("utf-8"),
-        file_name=f"{archivo.name}.hash_{algo}.txt",
-        mime="text/plain",
-    )
+# --- Sección 2: Mostrar registros existentes ---
+st.header("2️⃣ Registros guardados")
+records = load_records()
 
-
-# ===== Sección 1: Crear y firmar un acta =====
-st.header("1) Crear y firmar acta")
-
-autor = st.text_input("Autor / Responsable (opcional)", placeholder="Ej: Ana Pérez")
-contenido = st.text_area("Contenido del acta", height=200, placeholder="Escribe aquí el contenido a firmar digitalmente...")
-
-col1, col2 = st.columns(2)
-with col1:
-    if st.button("🔐 Firmar y registrar"):
-        texto = (contenido or "").strip()
-        if not texto:
-            st.error("Debes escribir algún contenido para firmar.")
-        else:
-            # Normaliza y calcula hash
-            # Importante: especifica codificación y evita diferencias por espacios en blanco
-            digest = hashlib.sha256(texto.encode("utf-8")).hexdigest()
-            ts = int(time.time())  # segundos UNIX
-
-            registro = {
-                "autor": autor.strip() if autor else "",
-                "contenido": texto,
-                "hash": digest,
-                "timestamp": ts
-            }
-            st.session_state.registros.append(registro)
-            st.success("Acta registrada ✅")
-            st.code(f"SHA-256: {digest}", language="text")
-            st.caption(f"Timestamp UNIX: {ts}")
-
-with col2:
-    # Limpia el formulario
-    if st.button("🧹 Limpiar"):
-        st.experimental_rerun()
-
-st.divider()
-
-# ===== Sección 2: Registros guardados =====
-st.header("2) Registros")
-
-if st.session_state.registros:
-    # Muestra en tabla ligera
-    for i, r in enumerate(reversed(st.session_state.registros), start=1):
-        with st.expander(f"Registro #{i} — hash {r['hash'][:12]}…"):
-            st.write(f"**Autor:** {r['autor'] or '—'}")
-            st.write(f"**Timestamp:** {r['timestamp']}")
-            st.write("**Contenido:**")
-            st.code(r["contenido"])
-            st.write("**SHA-256 completo:**")
+if records:
+    st.write(f"Total de documentos registrados: **{len(records)}**")
+    for i, r in enumerate(reversed(records), start=1):
+        ts = time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(r["time"]))
+        with st.expander(f"Documento #{i} — Propietario: {r['owner']} — {ts}"):
+            st.write(f"**Propietario:** {r['owner']}")
+            st.write(f"**Fecha:** {ts}")
+            st.write("**Hash SHA-256:**")
             st.code(r["hash"], language="text")
-
-    # Descarga como JSON
-    json_bytes = json.dumps(st.session_state.registros, ensure_ascii=False, indent=2).encode("utf-8")
-    st.download_button(
-        "⬇️ Descargar registros (JSON)",
-        data=json_bytes,
-        file_name="registros_acta_digital.json",
-        mime="application/json"
-        )
 else:
-    st.info("Aún no hay registros. Crea tu primera acta en la sección 1.")
+    st.info("Aún no hay documentos registrados.")
 
 st.divider()
 
-# ===== Sección 3: Verificar un contenido contra un hash =====
-st.header("3) Verificar contenido")
+# --- Sección 3: Verificar contenido ---
+st.header("3️⃣ Verificar documento")
 
-ver_texto = st.text_area("Pega aquí el contenido a verificar", height=150)
-ver_hash = st.text_input("Pega aquí el hash SHA-256 esperado")
-
-if st.button("✅ Verificar"):
-    if not ver_texto.strip() or not ver_hash.strip():
-        st.error("Debes ingresar el contenido y el hash para verificar.")
+ver_content = st.text_area("Pega aquí el contenido a verificar", height=120)
+if st.button("Verificar"):
+    if not ver_content.strip():
+        st.error("Debes ingresar contenido para verificar.")
     else:
-        calc = hashlib.sha256(ver_texto.strip().encode("utf-8")).hexdigest()
-        if calc.lower() == ver_hash.strip().lower():
-            st.success("Coincidencia: el contenido corresponde al hash proporcionado.")
+        ver_hash = get_hash(ver_content.strip())
+        found = [r for r in records if r["hash"] == ver_hash]
+        if found:
+            st.success("✅ El documento ya está registrado en la cadena local.")
+            for match in found:
+                st.write(f"Propietario: {match['owner']}")
+                ts = time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(match["time"]))
+                st.write(f"Registrado el: {ts}")
         else:
-            st.error("NO coincide: el contenido no corresponde al hash dado.")
-        st.code(f"SHA-256 calculado: {calc}", language="text")
+            st.warning("⚠️ El documento no está registrado en la cadena local.")
+        st.code(f"Hash calculado: {ver_hash}", language="text")
 
 st.divider()
 
-# ===== Sección 4: Importar registros desde JSON =====
-st.header("4) Importar registros (JSON)")
+# --- Sección 4: Exportar blockchain ---
+st.header("4️⃣ Exportar o respaldar blockchain")
+if os.path.exists(FILE_PATH):
+    with open(FILE_PATH, "r") as f:
+        data = f.read()
+    st.download_button(
+        label="⬇️ Descargar blockchain.json",
+        data=data,
+        file_name="blockchain.json",
+        mime="application/json"
+    )
+else:
+    st.info("Aún no hay datos para exportar.")
 
-archivo = st.file_uploader("Sube un archivo JSON exportado previamente", type=["json"])
-if archivo is not None:
-    try:
-        data = json.load(archivo)
-        if isinstance(data, list):
-            # Validación básica
-            validos = []
-            for reg in data:
-                if all(k in reg for k in ("contenido", "hash", "timestamp")):
-                    validos.append(reg)
-            st.session_state.registros.extend(validos)
-            st.success(f"Importados {len(validos)} registros.")
-        else:
             st.error("El JSON debe ser una lista de registros.")
     except Exception as e:
         st.error(f"Error al leer el JSON: {e}")
