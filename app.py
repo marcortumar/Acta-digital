@@ -3,112 +3,212 @@
 import streamlit as st
 import hashlib, time, json
 
-import streamlit as st
-import hashlib
-import time
-import json
+# -------------------------------
+
+# Prompt 4 — Interfaz de registro (mejorada)
+
+# -------------------------------
+
+
+
 import os
 
-# --- Función base para calcular hash ---
-def get_hash(text):
-    return hashlib.sha256(text.encode()).hexdigest()
+import re
 
-# --- Archivo local para simular la blockchain ---
-FILE_PATH = "blockchain.json"
 
-# --- Cargar registros previos ---
-def load_records():
-    if os.path.exists(FILE_PATH):
-        with open(FILE_PATH, "r") as f:
-            return [json.loads(line) for line in f if line.strip()]
-    return []
 
-# --- Guardar un nuevo registro ---
-def save_record(record):
-    with open(FILE_PATH, "a") as f:
-        f.write(json.dumps(record) + "\n")
+def normalize_text(s: str) -> str:
 
-# --- Configuración de la app ---
-st.set_page_config(page_title="Registro de Documentos Digitales", page_icon="📜", layout="centered")
+  if not s:
 
-st.title("📜 Registro de Documentos Digitales")
-st.caption("Simulación de una cadena de bloques local con Streamlit")
+    return ""
 
-# --- Sección 1: Registrar un nuevo documento ---
-st.header("1️⃣ Registrar documento")
+  # Normaliza saltos de línea y espacios accidentales
 
-owner = st.text_input("Propietario del documento")
-content = st.text_area("Contenido del documento", height=150)
+  s = s.replace("\r\n", "\n").replace("\r", "\n")
 
-if st.button("Registrar"):
-    if not owner.strip() or not content.strip():
-        st.error("Debes completar el propietario y el contenido antes de registrar.")
+  return s.strip()
+
+
+
+def get_hash(text: str) -> str:
+
+  text = normalize_text(text)
+
+  return hashlib.sha256(text.encode("utf-8")).hexdigest()
+
+
+
+def is_hex64(s: str) -> bool:
+
+  return bool(re.fullmatch(r"[0-9a-fA-F]{64}", (s or "").strip()))
+
+
+
+# Init ledger en sesión (append-only)
+
+if "ledger" not in st.session_state:
+
+  st.session_state["ledger"] = []  # cada item: {"owner","content_hash","time"}
+
+
+
+st.title("🧾 Registro de Documentos Digitales")
+
+
+
+owner  = st.text_input("Propietario")
+
+content = st.text_area("Contenido del documento")
+
+
+
+colA, colB = st.columns([1,1])
+
+
+
+with colA:
+
+  if st.button("🔐 Calcular hash"):
+
+    if not content:
+
+      st.warning("Escribe contenido antes de calcular el hash.")
+
     else:
-        record = {
-            "owner": owner.strip(),
-            "hash": get_hash(content.strip()),
-            "time": time.time()
-        }
-        save_record(record)
-        st.success("Documento registrado con éxito ✅")
-        st.code(json.dumps(record, indent=2), language="json")
 
-st.divider()
+      h = get_hash(content)
 
-# --- Sección 2: Mostrar registros existentes ---
-st.header("2️⃣ Registros guardados")
-records = load_records()
+      st.session_state["hash_actual"] = h
 
-if records:
-    st.write(f"Total de documentos registrados: **{len(records)}**")
-    for i, r in enumerate(reversed(records), start=1):
-        ts = time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(r["time"]))
-        with st.expander(f"Documento #{i} — Propietario: {r['owner']} — {ts}"):
-            st.write(f"**Propietario:** {r['owner']}")
-            st.write(f"**Fecha:** {ts}")
-            st.write("**Hash SHA-256:**")
-            st.code(r["hash"], language="text")
-else:
-    st.info("Aún no hay documentos registrados.")
+      st.info("Hash calculado (SHA-256) del TEXTO, no del hash:")
 
-st.divider()
+      st.code(h, language="text")
 
-# --- Sección 3: Verificar contenido ---
-st.header("3️⃣ Verificar documento")
 
-ver_content = st.text_area("Pega aquí el contenido a verificar", height=120)
-if st.button("Verificar"):
-    if not ver_content.strip():
-        st.error("Debes ingresar contenido para verificar.")
+
+with colB:
+
+  if st.button("🧩 Registrar (append-only)"):
+
+    if not owner:
+
+      st.warning("Indica el propietario.")
+
+    elif not content:
+
+      st.warning("Escribe el contenido del documento.")
+
     else:
-        ver_hash = get_hash(ver_content.strip())
-        found = [r for r in records if r["hash"] == ver_hash]
-        if found:
-            st.success("✅ El documento ya está registrado en la cadena local.")
-            for match in found:
-                st.write(f"Propietario: {match['owner']}")
-                ts = time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(match["time"]))
-                st.write(f"Registrado el: {ts}")
-        else:
-            st.warning("⚠️ El documento no está registrado en la cadena local.")
-        st.code(f"Hash calculado: {ver_hash}", language="text")
 
-st.divider()
+      h = get_hash(content)
 
-# --- Sección 4: Exportar blockchain ---
-st.header("4️⃣ Exportar o respaldar blockchain")
-if os.path.exists(FILE_PATH):
-    with open(FILE_PATH, "r") as f:
-        data = f.read()
-    st.download_button(
-        label="⬇️ Descargar blockchain.json",
-        data=data,
-        file_name="blockchain.json",
-        mime="application/json"
-    )
-else:
-    st.info("Aún no hay datos para exportar.")
+      ts = time.time()
 
-            st.error("El JSON debe ser una lista de registros.")
-    except Exception as e:
-        st.error(f"Error al leer el JSON: {e}")
+      record = {"owner": owner, "content_hash": h, "time": ts}
+
+
+
+      # 1) Añadir a ledger en memoria (persistente durante la sesión)
+
+      st.session_state["ledger"].append(record)
+
+
+
+      # 2) Escribir en archivo local como JSON Lines (no persistente en la nube)
+
+      #  Útil para descargar; cada línea es un registro independiente.
+
+      try:
+
+        with open("blockchain.jsonl", "a", encoding="utf-8") as f:
+
+          f.write(json.dumps(record, ensure_ascii=False) + "\n")
+
+        wrote_file = True
+
+      except Exception as e:
+
+        wrote_file = False
+
+        st.warning(f"No se pudo escribir archivo local: {e}")
+
+
+
+      st.success("Documento registrado con éxito ✅")
+
+      st.write("**Propietario:**", owner)
+
+      st.write("**Timestamp:**", ts, f"({time.ctime(ts)})")
+
+      st.write("**Hash (SHA-256):**")
+
+      st.code(h, language="text")
+
+
+
+# ---- Tabla de registros (sesión) ----
+
+if st.session_state["ledger"]:
+
+  st.subheader("📚 Registros en esta sesión")
+
+  st.dataframe(st.session_state["ledger"], use_container_width=True)
+
+
+
+  # Descarga del ledger de sesión como JSONL (fiable en Streamlit Cloud)
+
+  jsonl_bytes = "\n".join(json.dumps(r, ensure_ascii=False) for r in st.session_state["ledger"]).encode("utf-8")
+
+  st.download_button(
+
+    "⬇️ Descargar ledger (JSONL)",
+
+    data=jsonl_bytes,
+
+    file_name="ledger_session.jsonl",
+
+    mime="application/json"
+
+  )
+
+
+
+# ---- Verificación rápida (Texto ↔ Hash) ----
+
+st.subheader("🔍 Verificar integridad (Texto ↔ Hash)")
+
+texto_verificar = st.text_area("Texto a verificar:")
+
+hash_verificar = st.text_input("Hash original (64 hex):",
+
+                value=st.session_state.get("hash_actual",""))
+
+
+
+if st.button("Verificar texto vs hash"):
+
+  if not texto_verificar:
+
+    st.warning("Introduce el texto a verificar.")
+
+  elif not is_hex64(hash_verificar):
+
+    st.warning("Introduce un hash válido de 64 caracteres hexadecimales.")
+
+  else:
+
+    hash_calculado = get_hash(texto_verificar)
+
+    st.write("Hash calculado del texto:")
+
+    st.code(hash_calculado, language="text")
+
+    if hash_calculado.lower() == hash_verificar.lower():
+
+      st.success("🎯 Coincide: el texto es íntegro.")
+
+    else:
+
+      st.error("⚠️ No coincide: el texto fue modificado o el hash es distinto.")
