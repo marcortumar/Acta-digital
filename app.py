@@ -17,7 +17,104 @@ if "registros" not in st.session_state:
 
 st.title("🧾 Acta Digital")
 
-st.markdown("Esta app calcula el **hash (SHA-256)** de tu contenido, le añade un **timestamp** y lo guarda como un registro exportable en **JSON**.")
+import streamlit as st
+import hashlib
+import time
+
+# --- tu función base ---
+def get_hash(text):
+    return hashlib.sha256(text.encode()).hexdigest()
+
+# --- utilidades extra ---
+ALGOS = {
+    "SHA-256 (recomendado)": "sha256",
+    "SHA-1 (débil, no usar en producción)": "sha1",
+    "MD5 (débil, no usar en producción)": "md5",
+}
+
+def hash_text(text: str, algo: str = "sha256") -> str:
+    h = getattr(hashlib, algo)()
+    h.update(text.encode("utf-8"))
+    return h.hexdigest()
+
+def hash_file(file_bytes: bytes, algo: str = "sha256") -> str:
+    h = getattr(hashlib, algo)()
+    # actualizar por bloques por si el archivo es grande
+    block = 1024 * 1024
+    for i in range(0, len(file_bytes), block):
+        h.update(file_bytes[i:i+block])
+    return h.hexdigest()
+
+st.set_page_config(page_title="Acta Digital • Hash", page_icon="🔐", layout="centered")
+st.title("🔐 Calculadora y verificador de Hash")
+
+# ---------- Sección 1: Hash de texto ----------
+st.subheader("1) Escribe algo y muestra su hash")
+algo_label = st.selectbox("Algoritmo", list(ALGOS.keys()), index=0)
+algo = ALGOS[algo_label]
+
+texto = st.text_area("Texto a hashear", placeholder="Escribe aquí…", height=150)
+
+if texto:
+    # tu función original (fija en SHA-256) para compatibilidad:
+    sha256_fijo = get_hash(texto)
+    # versión con algoritmo seleccionable:
+    h = hash_text(texto, algo)
+
+    st.write("**Hash calculado:**")
+    st.code(h, language="text")
+
+    if algo != "sha256":
+        st.caption("Nota: arriba ves el hash con el algoritmo elegido. Abajo, tu función `get_hash` (SHA-256 fijo):")
+        st.code(f"SHA-256 (get_hash): {sha256_fijo}", language="text")
+
+    st.download_button(
+        "⬇️ Descargar hash (.txt)",
+        data=(h + "\n").encode("utf-8"),
+        file_name=f"hash_{algo}.txt",
+        mime="text/plain",
+    )
+else:
+    st.info("Escribe un texto para ver su hash.")
+
+st.divider()
+
+# ---------- Sección 2: Verificar texto vs hash esperado ----------
+st.subheader("2) Verificar que un texto corresponde a un hash")
+ver_texto = st.text_area("Texto a verificar", height=120, key="ver_texto")
+ver_hash = st.text_input("Hash esperado (hex)", placeholder="pega aquí el hash")
+ver_algo_label = st.selectbox("Algoritmo de verificación", list(ALGOS.keys()), index=0, key="ver_algo")
+ver_algo = ALGOS[ver_algo_label]
+
+if st.button("✅ Verificar"):
+    if not ver_texto or not ver_hash:
+        st.error("Ingresa el texto y el hash esperado.")
+    else:
+        calculado = hash_text(ver_texto, ver_algo)
+        if calculado.lower().strip() == ver_hash.lower().strip():
+            st.success("Coincide: el texto corresponde al hash indicado.")
+        else:
+            st.error("No coincide.")
+        st.code(f"Calculado: {calculado}", language="text")
+
+st.divider()
+
+# ---------- Sección 3: Hash de archivo ----------
+st.subheader("3) Calcular hash de un archivo")
+archivo = st.file_uploader("Sube un archivo para calcular su hash", type=None)
+if archivo is not None:
+    file_bytes = archivo.read()
+    h_file = hash_file(file_bytes, algo)
+    st.write(f"**Archivo:** {archivo.name}  •  **Tamaño:** {len(file_bytes)} bytes")
+    st.write("**Hash del archivo:**")
+    st.code(h_file, language="text")
+    st.download_button(
+        "⬇️ Descargar hash del archivo (.txt)",
+        data=(h_file + "\n").encode("utf-8"),
+        file_name=f"{archivo.name}.hash_{algo}.txt",
+        mime="text/plain",
+    )
+
 
 # ===== Sección 1: Crear y firmar un acta =====
 st.header("1) Crear y firmar acta")
