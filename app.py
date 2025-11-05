@@ -9,6 +9,33 @@ import hashlib, time, json
 import streamlit as st
 import hashlib, time, json
 
+ import streamlit as st
+import hashlib
+
+def get_hash(text):
+    return hashlib.sha256(text.encode()).hexdigest()
+
+st.title("🔐 Calculadora de Hash")
+st.write("Genera un hash único para tu texto. Si no tienes un hash original, este será tu referencia.")
+
+texto = st.text_area("Escribe algo para generar su hash:")
+
+if texto:
+    hash_generado = get_hash(texto)
+    st.success("Hash generado (guárdalo si lo necesitas para futuras verificaciones):")
+    st.code(hash_generado, language="text")
+    
+    # Botón para descargar el hash
+    st.download_button(
+        label="⬇️ Descargar hash",
+        data=hash_generado.encode("utf-8"),
+        file_name="hash_sha256.txt",
+        mime="text/plain"
+    )
+else:
+    st.info("Escribe algo arriba para generar su hash.")
+
+
 st.set_page_config(page_title="Acta Digital", page_icon="🧾", layout="centered")
 
 # --- Estado de la app ---
